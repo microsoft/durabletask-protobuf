@@ -107,10 +107,11 @@ service BackendService {
     // Note that a maximum of 500 orchestrations can be terminated at a time using this method.
     rpc SkipGracefulOrchestrationTerminations(SkipGracefulOrchestrationTerminationsRequest) returns (SkipGracefulOrchestrationTerminationsResponse);
 
-    // Opens a new attempt after the previous attempt is closed and cleaned.
+    // Opens a new migration attempt after the previous attempt is closed and cleaned.
     rpc StartMigration(StartMigrationRequest) returns (StartMigrationResponse);
 
-    // Stops installs and waits for every partition's closing checkpoint.
+    // Closes a migration attempt which prevents any further migration operations from being performed.
+    // This is a prerequisite for cleaning up the migration state.
     rpc CloseMigration(CloseMigrationRequest) returns (CloseMigrationResponse);
 
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
