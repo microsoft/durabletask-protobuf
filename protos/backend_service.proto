@@ -107,11 +107,13 @@ service BackendService {
     // Note that a maximum of 500 orchestrations can be terminated at a time using this method.
     rpc SkipGracefulOrchestrationTerminations(SkipGracefulOrchestrationTerminationsRequest) returns (SkipGracefulOrchestrationTerminationsResponse);
 
-    // Opens a new migration attempt after the previous attempt is closed and cleaned.
+    // Opens a new migration attempt of data from one taskhub in one backend to another taskhub in another backend
+    // (after any existing previous migration attempt is closed and cleaned).
     rpc StartMigration(StartMigrationRequest) returns (StartMigrationResponse);
 
-    // Closes a migration attempt which prevents any further migration operations from being performed.
-    // This is a prerequisite for cleaning up the migration state.
+    // Closes a taskhub migration attempt which prevents any further migration operations from being performed on
+    // the destination taskhub.
+    // This is a prerequisite for cleaning up the migration state in the taskhub.
     rpc CloseMigration(CloseMigrationRequest) returns (CloseMigrationResponse);
 
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
