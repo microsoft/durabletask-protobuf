@@ -187,23 +187,6 @@ message WaitForInstanceResponse {
     OrchestrationState orchestrationState = 2;
 }
 
-message StartMigrationRequest {
-    // A new, nonempty UUID. Reuse it only to retry this same start.
-    string migrationId = 1;
-    // Empty only when this task hub has never started a migration.
-    google.protobuf.StringValue expectedPreviousMigrationId = 2;
-}
-
-message StartMigrationResponse {
-}
-
-message CloseMigrationRequest {
-    string migrationId = 1;
-}
-
-message CloseMigrationResponse {
-}
-
 // Installs snapshots in order within each destination partition.
 message InstallInstancesRequest {
     repeated InstallInstanceRequest instances = 1;
