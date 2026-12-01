@@ -110,10 +110,15 @@ service BackendService {
     // Opens a migration attempt for this task hub. On success, the caller may submit migration work for migrationId.
     // If the outcome is unknown, retry the same request with the same ID.
     // This RPC must be called after any existing previous migration attempt has been closed and cleaned up.
+    // Starting a new attempt with a stale expectedPreviousMigrationId returns FAILED_PRECONDITION
+    // and leaves the current attempt unchanged.
     rpc StartMigration(StartMigrationRequest) returns (StartMigrationResponse);
 
     // Closes the specified migration attempt for this task hub. On success, the backend taskhub will accept no further
     // migration work for that attempt, and cleanup may begin. This RPC does not perform cleanup.
+    // If the outcome is unknown, retry with the same migrationId and await success before cleanup.
+    // If that attempt is already closed and still current, the retry waits for all partitions and succeeds.
+    // If a newer attempt has replaced it, the retry returns FAILED_PRECONDITION and leaves that attempt unchanged.
     rpc CloseMigration(CloseMigrationRequest) returns (CloseMigrationResponse);
 
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
