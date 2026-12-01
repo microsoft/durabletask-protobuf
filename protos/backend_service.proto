@@ -121,7 +121,9 @@ service BackendService {
     // If a newer attempt has replaced it, the retry returns FAILED_PRECONDITION and leaves that attempt unchanged.
     rpc CloseMigration(CloseMigrationRequest) returns (CloseMigrationResponse);
 
-    // Imports instance snapshots and histories without scheduling them for execution.
+    // Imports snapshots into the open migration attempt for this task hub.
+    // Each destination partition saves its items before its results are returned.
+    // A failed call may have saved items in other partitions; retry the same sequence numbers.
     rpc InstallInstances(InstallInstancesRequest) returns (InstallInstancesResponse);
 
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
@@ -442,7 +444,8 @@ message InstallInstancesResponse {
 }
 
 message InstallInstanceRequest {
-    // The metadata of the orchestration instance to install.
+    // The metadata of the orchestration or entity to install.
+    // Status -1 represents a source purge tombstone.
     OrchestrationState orchestrationState = 1;
 
     // The ordered history events of the orchestration instance to install.
@@ -456,8 +459,7 @@ message InstallInstanceRequest {
 }
 
 message InstallInstanceResponse {
-    // True if the instance was installed, or false if an instance with the same ID already existed
-    // or the sequence number was not higher than what is currently stored for this instance
-    // (in which case nothing was installed).
+    // True if the snapshot was installed. False if its source sequence number
+    // was already covered by an earlier install.
     bool installed = 1;
 }
