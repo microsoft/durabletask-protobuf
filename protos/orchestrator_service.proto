@@ -185,6 +185,12 @@ message EntityOperationSignaledEvent {
     google.protobuf.Timestamp scheduledTime = 3;
     google.protobuf.StringValue input = 4;
     google.protobuf.StringValue targetInstanceId = 5; // used only within histories, null in messages
+
+    // Source ordering fields used during storage migration.
+    google.protobuf.StringValue parentInstanceId = 6;
+    google.protobuf.StringValue parentExecutionId = 7;
+    google.protobuf.Timestamp timestamp = 8;
+    google.protobuf.Timestamp predecessorTimestamp = 9;
 }
 
 message EntityOperationCalledEvent {
@@ -195,6 +201,10 @@ message EntityOperationCalledEvent {
     google.protobuf.StringValue parentInstanceId = 5;  // used only within messages, null in histories
     google.protobuf.StringValue parentExecutionId = 6;  // used only within messages, null in histories
     google.protobuf.StringValue targetInstanceId = 7; // used only within histories, null in messages
+
+    // Source ordering fields used during storage migration.
+    google.protobuf.Timestamp timestamp = 8;
+    google.protobuf.Timestamp predecessorTimestamp = 9;
 }
 
 message EntityLockRequestedEvent {
@@ -202,6 +212,11 @@ message EntityLockRequestedEvent {
     repeated string lockSet = 2;
     int32 position = 3;
     google.protobuf.StringValue parentInstanceId = 4; // used only within messages, null in histories 
+
+    // Source ordering fields used during storage migration.
+    google.protobuf.StringValue parentExecutionId = 5;
+    google.protobuf.Timestamp timestamp = 6;
+    google.protobuf.Timestamp predecessorTimestamp = 7;
 }
 
 message EntityOperationCompletedEvent {
