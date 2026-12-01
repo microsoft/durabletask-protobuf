@@ -107,6 +107,20 @@ service BackendService {
     // Note that a maximum of 500 orchestrations can be terminated at a time using this method.
     rpc SkipGracefulOrchestrationTerminations(SkipGracefulOrchestrationTerminationsRequest) returns (SkipGracefulOrchestrationTerminationsResponse);
 
+    // Opens a migration attempt for this task hub. On success, the caller may submit migration work for migrationId.
+    // If the outcome is unknown, retry the same request with the same ID.
+    // This RPC must be called after any existing previous migration attempt has been closed and cleaned up.
+    // Starting a new attempt with a stale expectedPreviousMigrationId returns FAILED_PRECONDITION
+    // and leaves the current attempt unchanged.
+    rpc StartMigration(StartMigrationRequest) returns (StartMigrationResponse);
+
+    // Closes the specified migration attempt for this task hub. On success, the backend taskhub will accept no further
+    // migration work for that attempt, and cleanup may begin. This RPC does not perform cleanup.
+    // If the outcome is unknown, retry with the same migrationId and await success before cleanup.
+    // If that attempt is already closed and still current, the retry will succeed.
+    // If a newer attempt has replaced it, the retry returns FAILED_PRECONDITION and leaves that attempt unchanged.
+    rpc CloseMigration(CloseMigrationRequest) returns (CloseMigrationResponse);
+
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
     //   1. Stop dispatching new work items to this worker on its open GetWorkItems stream.
     //   2. Keep that streaming connection open so the worker can complete in-flight work items via
@@ -316,6 +330,26 @@ message GetMetricsRequest {
 message GetMetricsResponse {
     // The current metrics for the backend service.
     BackendMetrics metrics = 1;
+}
+
+message StartMigrationRequest {
+    // A new, nonempty UUID. Reuse it only to retry this same start.
+    string migrationId = 1;
+
+    // Omit for the first migration attempt for this taskhub.
+    // Otherwise, set this to the ID of the immediately preceding attempt,
+    // which must be closed and cleaned up.
+    google.protobuf.StringValue expectedPreviousMigrationId = 2;
+}
+
+message StartMigrationResponse {
+}
+
+message CloseMigrationRequest {
+    string migrationId = 1;
+}
+
+message CloseMigrationResponse {
 }
 
 // Request payload for BeginWorkerDrain.
