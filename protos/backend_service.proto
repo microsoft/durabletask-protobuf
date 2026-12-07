@@ -11,7 +11,6 @@ option go_package = "github.com/microsoft/durabletask-protobuf/internal/protos";
 
 import "orchestrator_service.proto";
 
-
 import "google/protobuf/timestamp.proto";
 import "google/protobuf/wrappers.proto";
 import "google/protobuf/duration.proto";
@@ -187,17 +186,6 @@ message WaitForInstanceResponse {
     OrchestrationState orchestrationState = 2;
 }
 
-// Installs snapshots in order within each destination partition.
-message InstallInstancesRequest {
-    repeated InstallInstanceRequest instances = 1;
-    string migrationId = 2;
-}
-
-message InstallInstancesResponse {
-    // Results have the same order as the requested instances.
-    repeated InstallInstanceResponse results = 1;
-}
-
 message InstallMessagesRequest {
     repeated InstallMessageRequest messages = 1;
     string migrationId = 2;
@@ -206,29 +194,6 @@ message InstallMessagesRequest {
 message InstallMessagesResponse {
     // Results have the same order as the requested messages.
     repeated InstallMessageResponse results = 1;
-}
-
-// Request payload for installing an orchestration instance and its history directly into storage.
-message InstallInstanceRequest {
-    // The metadata of the orchestration instance to install.
-    OrchestrationState orchestrationState = 1;
-
-    // The ordered history events of the orchestration instance to install.
-    repeated HistoryEvent history = 2;
-
-    // The sequence number of the instance data to be installed
-    int64 sequenceNumber = 3;
-
-    // A flag to replace the existing history even when the execution ID is unchanged
-    bool overwriteHistory = 4;
-}
-
-// Response payload for installing an orchestration instance and its history.
-message InstallInstanceResponse {
-    // True if the instance was installed, or false if an instance with the same ID already existed
-    // or the sequence number was not higher than what is currently stored for this instance
-    // (in which case nothing was installed).
-    bool installed = 1;
 }
 
 message InstallMessageRequest {
