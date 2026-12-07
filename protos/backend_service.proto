@@ -124,6 +124,9 @@ service BackendService {
     // Imports instance snapshots into the open migration attempt for this task hub.
     rpc InstallInstances(InstallInstancesRequest) returns (InstallInstancesResponse);
 
+    // Imports source queue messages and records their IDs to prevent duplicate installs.
+    rpc InstallMessages(InstallMessagesRequest) returns (InstallMessagesResponse);
+
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
     //   1. Stop dispatching new work items to this worker on its open GetWorkItems stream.
     //   2. Keep that streaming connection open so the worker can complete in-flight work items via
@@ -461,4 +464,36 @@ message InstallInstanceResponse {
     // True if the snapshot was installed. False if its source sequence number
     // was already covered by an earlier install.
     bool installed = 1;
+}
+
+message InstallMessagesRequest {
+    repeated InstallMessageRequest messages = 1;
+    string migrationId = 2;
+}
+
+message InstallMessagesResponse {
+    // Results have the same order as the requested messages.
+    repeated InstallMessageResponse results = 1;
+}
+
+message InstallMessageRequest {
+    OrchestrationInstance orchestrationInstance = 1;
+
+    HistoryEvent historyEvent = 2;
+
+    google.protobuf.Int64Value deliveryCount = 3;
+
+    // Stable source-message identity scoped to the task hub and used to deduplicate installation.
+    // Azure Storage migration callers must use the exact case-sensitive
+    // "<queue-name>/<queue-message-id>" value.
+    string sourceMessageId = 4;
+}
+
+message InstallMessageResponse {
+    // True when durably accepted, including buffered entity requests and source-order duplicates.
+    // Repeating an already accepted sourceMessageId returns false with a duplicate reason.
+    bool installed = 1;
+
+    // If the installation failed, the reason why
+    google.protobuf.StringValue reason = 2;
 }
