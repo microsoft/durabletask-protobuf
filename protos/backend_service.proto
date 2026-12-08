@@ -508,10 +508,10 @@ message InstallMessageRequest {
 }
 
 enum InstallMessageOutcome {
-    // Acceptance is unknown. This value does not allow acknowledging the source message.
+    // Acceptance is unknown.
     INSTALL_MESSAGE_OUTCOME_UNSPECIFIED = 0;
 
-    // Durably accepted, including buffered entity requests and source-order duplicates.
+    // Durably accepted, including buffered and duplicate entity requests.
     INSTALL_MESSAGE_OUTCOME_ACCEPTED = 1;
 
     // This source message ID was durably accepted by an earlier install.
@@ -522,8 +522,6 @@ enum InstallMessageOutcome {
 }
 
 message InstallMessageResponse {
-    // ACCEPTED and ALREADY_ACCEPTED allow acknowledging the source message.
-    // REJECTED and UNSPECIFIED do not confirm acceptance.
     InstallMessageOutcome outcome = 1;
 
     // Diagnostic text only. Clients must use outcome rather than matching this text.
