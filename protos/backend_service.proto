@@ -489,7 +489,8 @@ message InstallMessageRequest {
     // timerFired, subOrchestrationInstanceCompleted, subOrchestrationInstanceFailed,
     // entityOperationCalled, entityOperationSignaled, entityLockRequested, entityUnlockSent,
     // entityOperationCompleted, entityOperationFailed, and entityLockGranted.
-    // Native entity requests require an entity target.
+    // Native entity requests must target an entity.
+    // Messages targeting an entity must be native entity requests.
     // An unset or unsupported kind, such as timerCreated, fails the RPC with INVALID_ARGUMENT.
     HistoryEvent historyEvent = 2;
 
