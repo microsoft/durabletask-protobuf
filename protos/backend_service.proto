@@ -124,6 +124,13 @@ service BackendService {
     // Imports instance snapshots into the open migration attempt for this task hub.
     rpc InstallInstances(InstallInstancesRequest) returns (InstallInstancesResponse);
 
+    // Imports source queue messages into the open migration attempt for this task hub.
+    // Results match inputs by index. Messages may be applied in a different order.
+    // The batch is not atomic: some messages may commit even if the RPC fails with no results.
+    // After an uncertain outcome, retry the same messages with the same source IDs, target
+    // instances, and migration ID while that attempt is still open.
+    rpc InstallMessages(InstallMessagesRequest) returns (InstallMessagesResponse);
+
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
     //   1. Stop dispatching new work items to this worker on its open GetWorkItems stream.
     //   2. Keep that streaming connection open so the worker can complete in-flight work items via
@@ -461,4 +468,62 @@ message InstallInstanceResponse {
     // True if the snapshot was installed. False if its source sequence number
     // was already covered by an earlier install.
     bool installed = 1;
+}
+
+message InstallMessagesRequest {
+    repeated InstallMessageRequest messages = 1;
+    string migrationId = 2;
+}
+
+message InstallMessagesResponse {
+    // Results have the same order as the requested messages.
+    repeated InstallMessageResponse results = 1;
+}
+
+message InstallMessageRequest {
+    OrchestrationInstance orchestrationInstance = 1;
+
+    // A queue message, not an arbitrary history record. Supported event kinds are:
+    // executionStarted, executionTerminated, executionSuspended, executionResumed,
+    // executionRewound, eventRaised, genericEvent, taskScheduled, taskCompleted, taskFailed,
+    // timerFired, subOrchestrationInstanceCompleted, subOrchestrationInstanceFailed,
+    // entityOperationCalled, entityOperationSignaled, entityLockRequested, entityUnlockSent,
+    // entityOperationCompleted, entityOperationFailed, and entityLockGranted.
+    // Native entity requests must target an entity.
+    // Messages targeting an entity must be native entity requests.
+    // An unset or unsupported kind, such as timerCreated, fails the RPC with INVALID_ARGUMENT.
+    HistoryEvent historyEvent = 2;
+
+    // Omission means zero; negative values are invalid. Inbox, activity, and buffered entity
+    // messages preserve the count up to Int32.MaxValue (2,147,483,647); larger values are clamped.
+    // Timer installs do not preserve this count.
+    google.protobuf.Int64Value deliveryCount = 3;
+
+    // Identifies one source message and target instance within this task hub.
+    // Keep both unchanged across batches and retries. Reusing the ID for a different
+    // message or target instance is invalid.
+    // Azure Storage migration callers must use the exact case-sensitive
+    // "<queue-name>/<queue-message-id>" value.
+    string sourceMessageId = 4;
+}
+
+enum InstallMessageOutcome {
+    // Acceptance is unknown.
+    INSTALL_MESSAGE_OUTCOME_UNSPECIFIED = 0;
+
+    // Durably accepted, including buffered and duplicate entity requests.
+    INSTALL_MESSAGE_OUTCOME_ACCEPTED = 1;
+
+    // This source message ID was durably accepted by an earlier install.
+    INSTALL_MESSAGE_OUTCOME_ALREADY_ACCEPTED = 2;
+
+    // The target rejected this message. Its source ID was not recorded as accepted.
+    INSTALL_MESSAGE_OUTCOME_REJECTED = 3;
+}
+
+message InstallMessageResponse {
+    InstallMessageOutcome outcome = 1;
+
+    // Diagnostic text only. Clients must use outcome rather than matching this text.
+    google.protobuf.StringValue reason = 2;
 }
