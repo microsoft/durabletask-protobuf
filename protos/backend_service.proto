@@ -133,7 +133,11 @@ service BackendService {
     // Imports instance snapshots into the open migration attempt for this task hub.
     rpc InstallInstances(InstallInstancesRequest) returns (InstallInstancesResponse);
 
-    // Imports source queue messages and records their IDs to prevent duplicate installs.
+    // Imports source queue messages into the open migration attempt for this task hub.
+    // Results match inputs by index. Messages may be applied in a different order.
+    // The batch is not atomic: some messages may commit even if the RPC fails with no results.
+    // After an uncertain outcome, retry the same messages with the same source IDs, target
+    // instances, and migration ID while that attempt is still open.
     rpc InstallMessages(InstallMessagesRequest) returns (InstallMessagesResponse);
 
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
@@ -199,22 +203,49 @@ message InstallMessagesResponse {
 message InstallMessageRequest {
     OrchestrationInstance orchestrationInstance = 1;
 
+    // A queue message, not an arbitrary history record. Supported event kinds are:
+    // executionStarted, executionTerminated, executionSuspended, executionResumed,
+    // executionRewound, eventRaised, genericEvent, taskScheduled, taskCompleted, taskFailed,
+    // timerFired, subOrchestrationInstanceCompleted, subOrchestrationInstanceFailed,
+    // entityOperationCalled, entityOperationSignaled, entityLockRequested, entityUnlockSent,
+    // entityOperationCompleted, entityOperationFailed, and entityLockGranted.
+    // Native entity requests require an entity target.
+    // An unset or unsupported kind, such as timerCreated, fails the RPC with INVALID_ARGUMENT.
     HistoryEvent historyEvent = 2;
 
+    // Omission means zero; negative values are invalid. Inbox, activity, and buffered entity
+    // messages preserve the count up to Int32.MaxValue (2,147,483,647); larger values are clamped.
+    // Timer installs do not preserve this count.
     google.protobuf.Int64Value deliveryCount = 3;
 
-    // Stable source-message identity scoped to the task hub and used to deduplicate installation.
+    // Identifies one source message and target instance within this task hub.
+    // Keep both unchanged across batches and retries. Reusing the ID for a different
+    // message or target instance is invalid.
     // Azure Storage migration callers must use the exact case-sensitive
     // "<queue-name>/<queue-message-id>" value.
     string sourceMessageId = 4;
 }
 
-message InstallMessageResponse {
-    // True when durably accepted, including buffered entity requests and source-order duplicates.
-    // Repeating an already accepted sourceMessageId returns false with a duplicate reason.
-    bool installed = 1;
+enum InstallMessageOutcome {
+    // Acceptance is unknown. This value does not allow acknowledging the source message.
+    INSTALL_MESSAGE_OUTCOME_UNSPECIFIED = 0;
 
-    // If the installation failed, the reason why
+    // Durably accepted, including buffered entity requests and source-order duplicates.
+    INSTALL_MESSAGE_OUTCOME_ACCEPTED = 1;
+
+    // This source message ID was durably accepted by an earlier install.
+    INSTALL_MESSAGE_OUTCOME_ALREADY_ACCEPTED = 2;
+
+    // The target rejected this message. Its source ID was not recorded as accepted.
+    INSTALL_MESSAGE_OUTCOME_REJECTED = 3;
+}
+
+message InstallMessageResponse {
+    // ACCEPTED and ALREADY_ACCEPTED allow acknowledging the source message.
+    // REJECTED and UNSPECIFIED do not confirm acceptance.
+    InstallMessageOutcome outcome = 1;
+
+    // Diagnostic text only. Clients must use outcome rather than matching this text.
     google.protobuf.StringValue reason = 2;
 }
 
