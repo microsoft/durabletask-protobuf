@@ -132,7 +132,10 @@ service BackendService {
     rpc InstallMessages(InstallMessagesRequest) returns (InstallMessagesResponse);
 
     // Releases messages still buffered by entity ordering during the current migration.
-    // Await all unscheduled message installs before calling this, and await this call before CloseMigration.
+    // Await all snapshot imports and unscheduled entity message installs before calling this.
+    // Keep destination workers disconnected until this call succeeds; migration does not pause workers.
+    // After release, workers may connect while scheduled entity messages and non-entity messages are imported.
+    // Await those remaining imports before calling CloseMigration.
     // Completion means the released messages and cleared buffers have been persisted in every affected partition.
     // A failed call may have released some buffers. Retrying the same migration does not deliver them twice.
     // Returns FailedPrecondition if a partition is asked to release buffers for a closed or replaced migration.
