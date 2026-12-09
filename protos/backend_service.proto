@@ -131,6 +131,13 @@ service BackendService {
     // instances, and migration ID while that attempt is still open.
     rpc InstallMessages(InstallMessagesRequest) returns (InstallMessagesResponse);
 
+    // Releases messages still buffered by entity ordering during the current migration.
+    // Await all unscheduled message installs before calling this, and await this call before CloseMigration.
+    // Completion means the released messages and cleared buffers have been persisted in every affected partition.
+    // A failed call may have released some buffers. Retrying the same migration does not deliver them twice.
+    // Returns FailedPrecondition if the migration is closed or has been replaced.
+    rpc ReleaseBufferedEntityMessages(ReleaseBufferedEntityMessagesRequest) returns (ReleaseBufferedEntityMessagesResponse);
+
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
     //   1. Stop dispatching new work items to this worker on its open GetWorkItems stream.
     //   2. Keep that streaming connection open so the worker can complete in-flight work items via
@@ -526,4 +533,14 @@ message InstallMessageResponse {
 
     // Diagnostic text only. Clients must use outcome rather than matching this text.
     google.protobuf.StringValue reason = 2;
+}
+
+// Request to release the current migration's remaining entity buffers in the task hub.
+message ReleaseBufferedEntityMessagesRequest {
+    // The nonempty GUID used by the coordinator's successful StartMigration call.
+    string migrationId = 1;
+}
+
+// All remaining entity buffers have been released and persisted.
+message ReleaseBufferedEntityMessagesResponse {
 }
