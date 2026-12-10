@@ -133,13 +133,18 @@ service BackendService {
 
     // Releases messages still buffered by entity ordering during the current migration.
     // Await all snapshot imports and unscheduled entity message installs before calling this.
+    // Inspect each InstallMessages result; RPC success alone does not mean every message was accepted.
+    // Every required message must be ACCEPTED or ALREADY_ACCEPTED. Resolve rejected or unknown acceptance first.
+    // For each entity, buffered messages from the same sender are enqueued in timestamp order,
+    // even when a predecessor is missing. There is no ordering guarantee between different senders.
     // Keep destination workers disconnected until this call succeeds; migration does not pause workers.
     // After release, workers may connect while scheduled entity messages and non-entity messages are imported.
     // Await those remaining imports before calling CloseMigration.
     // Completion means the released messages and cleared buffers have been persisted in every affected partition.
-    // A failed call may have released some buffers. Retrying the same migration does not deliver them twice.
-    // Returns FailedPrecondition if a partition is asked to release buffers for a closed or replaced migration.
-    // Succeeds without checking migration state when no buffers remain.
+    // A failed call may have released some buffers. Retrying the same migration does not enqueue a second copy.
+    // This is not an exactly-once worker delivery guarantee; workers may receive a message again.
+    // Requires migrationId to match the current open attempt, even when no buffers remain.
+    // Returns FAILED_PRECONDITION if the attempt is missing, closed, or replaced.
     rpc ReleaseBufferedEntityMessages(ReleaseBufferedEntityMessagesRequest) returns (ReleaseBufferedEntityMessagesResponse);
 
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
@@ -542,6 +547,7 @@ message InstallMessageResponse {
 // Request to release the current migration's remaining entity buffers in the task hub.
 message ReleaseBufferedEntityMessagesRequest {
     // The nonempty GUID used by the coordinator's successful StartMigration call.
+    // Must still identify the current open attempt, even when there are no buffers.
     string migrationId = 1;
 }
 
