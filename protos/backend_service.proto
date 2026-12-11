@@ -152,7 +152,10 @@ service BackendService {
     // Keeps the migrated instances, their queued work, and the closed migration control row.
     // Requires the current closed attempt, even if no bookkeeping remains.
     // Returns FAILED_PRECONDITION if the attempt is missing, open, or replaced.
-    // Cleanup commits in batches. Retry the same migrationId after a failed or incomplete call.
+    // Cleanup commits in batches; a failed call may already have committed some cleanup.
+    // Repeat the same request after isComplete=false or a transient failure with an unknown outcome.
+    // On FAILED_PRECONDITION, check the migration state instead of retrying unchanged.
+    // UNIMPLEMENTED means the backend or storage provider does not support cleanup; do not retry unchanged.
     rpc PurgeMigrationInformation(PurgeMigrationInformationRequest) returns (PurgeMigrationInformationResponse);
 
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
@@ -570,7 +573,8 @@ message PurgeMigrationInformationRequest {
 }
 
 message PurgeMigrationInformationResponse {
-    // True when no bookkeeping remains. False when the server's cleanup time limit was reached;
-    // the caller should repeat the same request to delete any remaining batches.
+    // True when the backend has confirmed that all purgeable bookkeeping for this attempt
+    // in this task hub has been removed. The closed migration control row is retained.
+    // False means completion was not confirmed; repeat the same request.
     bool isComplete = 1;
 }
