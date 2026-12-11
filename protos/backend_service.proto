@@ -158,6 +158,15 @@ service BackendService {
     // UNIMPLEMENTED means the backend or storage provider does not support cleanup; do not retry unchanged.
     rpc PurgeMigrationInformation(PurgeMigrationInformationRequest) returns (PurgeMigrationInformationResponse);
 
+    // Deletes this migration's imported instances and their queued work, then deletes its bookkeeping.
+    // Await a successful CloseMigration call first. Keep destination workers disconnected until rollback finishes.
+    // Keeps unrelated instances and the closed migration control row.
+    // Requires the current closed attempt, even when there is nothing left to delete.
+    // A failed call may have committed deletions. Repeat the same request after isComplete=false
+    // or a transient failure with an unknown outcome. On FAILED_PRECONDITION, check the migration state.
+    // UNIMPLEMENTED means the backend or storage provider does not support rollback.
+    rpc RollbackMigration(RollbackMigrationRequest) returns (RollbackMigrationResponse);
+
     // Notifies the backend that a worker is beginning a graceful drain. The backend will:
     //   1. Stop dispatching new work items to this worker on its open GetWorkItems stream.
     //   2. Keep that streaming connection open so the worker can complete in-flight work items via
@@ -576,5 +585,18 @@ message PurgeMigrationInformationResponse {
     // True when the backend has confirmed that all purgeable bookkeeping for this attempt
     // in this task hub has been removed. The closed migration control row is retained.
     // False means completion was not confirmed; repeat the same request.
+    bool isComplete = 1;
+}
+
+// Request to delete data imported by the current closed migration.
+message RollbackMigrationRequest {
+    // The nonempty GUID whose CloseMigration call has completed successfully.
+    string migrationId = 1;
+}
+
+message RollbackMigrationResponse {
+    // True when all imported instances, their queued work, and purgeable bookkeeping are gone.
+    // The closed migration control row is retained. False means completion was not confirmed;
+    // repeat the same request to continue cleanup.
     bool isComplete = 1;
 }
