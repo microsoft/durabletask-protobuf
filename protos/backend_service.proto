@@ -571,6 +571,6 @@ message PurgeMigrationInformationRequest {
 
 message PurgeMigrationInformationResponse {
     // True when no bookkeeping remains. False when the server's cleanup time limit was reached;
-    // completed batches remain deleted, and the caller should repeat the same request.
+    // the caller should repeat the same request to delete any remaining batches.
     bool isComplete = 1;
 }
