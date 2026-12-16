@@ -129,12 +129,15 @@ service BackendService {
     // The batch is not atomic: some messages may commit even if the RPC fails with no results.
     // After an uncertain outcome, retry the same messages with the same source IDs, target
     // instances, and migration ID while that attempt is still open.
+    // The backend records source IDs for both accepted and rejected messages. Retrying a rejected
+    // message with the same ID skips delivery even if the target could accept it now.
+    // Retry DEFERRED events with the same source IDs in the final drain.
     rpc InstallMessages(InstallMessagesRequest) returns (InstallMessagesResponse);
 
     // Releases messages still buffered by entity ordering during the current migration.
     // Await all snapshot imports and unscheduled entity message installs before calling this.
-    // Inspect each InstallMessages result; RPC success alone does not mean every message was accepted.
-    // Every required message must be ACCEPTED or ALREADY_ACCEPTED. Resolve rejected or unknown acceptance first.
+    // Check each InstallMessages result first. If a message must be delivered, resolve any rejection
+    // or unknown outcome before release. ALREADY_ACCEPTED alone cannot confirm the original outcome.
     // For each entity, buffered messages from the same sender are enqueued in timestamp order,
     // even when a predecessor is missing. There is no ordering guarantee between different senders.
     // Keep destination workers disconnected until this call succeeds; migration does not pause workers.
@@ -509,6 +512,10 @@ message InstallInstanceResponse {
 message InstallMessagesRequest {
     repeated InstallMessageRequest messages = 1;
     string migrationId = 2;
+
+    // Set this after the first drain finishes installing queued starts.
+    // If the target of an external event (eventRaised) is still missing, reject the event.
+    bool isFinalDrain = 3;
 }
 
 message InstallMessagesResponse {
@@ -550,11 +557,17 @@ enum InstallMessageOutcome {
     // Durably accepted, including buffered and duplicate entity requests.
     INSTALL_MESSAGE_OUTCOME_ACCEPTED = 1;
 
-    // This source message ID was durably accepted by an earlier install.
+    // The backend already recorded this source ID and skipped this copy.
+    // The earlier result could have been ACCEPTED or REJECTED.
     INSTALL_MESSAGE_OUTCOME_ALREADY_ACCEPTED = 2;
 
-    // The target rejected this message. Its source ID was not recorded as accepted.
+    // The backend rejected the message and recorded its source ID.
+    // A retry returns ALREADY_ACCEPTED without delivering the message.
     INSTALL_MESSAGE_OUTCOME_REJECTED = 3;
+
+    // The target of an external event is missing. Its start may still be queued.
+    // The backend did not deliver the event or record its source ID.
+    INSTALL_MESSAGE_OUTCOME_DEFERRED = 4;
 }
 
 message InstallMessageResponse {
