@@ -131,6 +131,7 @@ service BackendService {
     // instances, and migration ID while that attempt is still open.
     // The backend records source IDs for both accepted and rejected messages. Retrying a rejected
     // message with the same ID skips delivery even if the target could accept it now.
+    // Retry DEFERRED events with the same source IDs in the final drain.
     rpc InstallMessages(InstallMessagesRequest) returns (InstallMessagesResponse);
 
     // Releases messages still buffered by entity ordering during the current migration.
@@ -511,6 +512,10 @@ message InstallInstanceResponse {
 message InstallMessagesRequest {
     repeated InstallMessageRequest messages = 1;
     string migrationId = 2;
+
+    // Set this after the first drain finishes installing queued starts.
+    // If the target of an external event (eventRaised) is still missing, reject the event.
+    bool isFinalDrain = 3;
 }
 
 message InstallMessagesResponse {
@@ -559,6 +564,10 @@ enum InstallMessageOutcome {
     // The backend rejected the message and recorded its source ID.
     // A retry returns ALREADY_ACCEPTED without delivering the message.
     INSTALL_MESSAGE_OUTCOME_REJECTED = 3;
+
+    // The target of an external event is missing. Its start may still be queued.
+    // The backend did not deliver the event or record its source ID.
+    INSTALL_MESSAGE_OUTCOME_DEFERRED = 4;
 }
 
 message InstallMessageResponse {
