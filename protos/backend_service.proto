@@ -110,7 +110,8 @@ service BackendService {
     // Starts a migration on an empty destination task hub. On success, submit work using migrationId.
     // Close the previous attempt and clean up its metadata before starting a new one.
     // A new attempt returns FAILED_PRECONDITION if expectedPreviousMigrationId is stale or the hub
-    // contains any entities or orchestrations, including completed ones. The current attempt stays unchanged.
+    // contains entities, orchestrations (including completed ones), or pending messages between partitions.
+    // The current attempt stays unchanged.
     // If the outcome is unknown, retry with the same migrationId. This is safe while the attempt is open, even after imports begin.
     //
     // Disconnect all destination workers before starting. Keep them disconnected and call only migration RPCs
