@@ -885,6 +885,10 @@ service TaskHubSidecarService {
     rpc PurgeInstances(PurgeInstancesRequest) returns (PurgeInstancesResponse);
 
     rpc GetWorkItems(GetWorkItemsRequest) returns (stream WorkItem);
+
+    // Send a heartbeat for one GetWorkItems stream using its token.
+    rpc SendWorkerHeartbeat(WorkerHeartbeatRequest) returns (WorkerHeartbeatResponse);
+
     rpc CompleteActivityTask(ActivityResponse) returns (CompleteTaskResponse);
     rpc CompleteOrchestratorTask(OrchestratorResponse) returns (CompleteTaskResponse);
     rpc CompleteEntityTask(EntityBatchResult) returns (CompleteTaskResponse);
@@ -981,6 +985,10 @@ enum WorkerCapability {
     // Work items may contain URI references instead of inline data, and the worker must fetch them.
     // This avoids message size limits and reduces network overhead.
     WORKER_CAPABILITY_LARGE_PAYLOADS = 3;
+
+    // The first message on this stream is a HealthPing with a token and interval.
+    // Send heartbeats at this interval until the stream closes, even while busy or draining.
+    WORKER_CAPABILITY_HEARTBEAT = 4;
 }
 
 message WorkItemFilters {
@@ -1019,7 +1027,20 @@ message CompleteTaskResponse {
 }
 
 message HealthPing {
-    // No payload
+    // Only the first ping on a stream that requested heartbeats sets these fields.
+    // Keep the token for this stream. Later empty pings do not change it.
+    string heartbeatToken = 1;
+    google.protobuf.Duration heartbeatInterval = 2;
+}
+
+message WorkerHeartbeatRequest {
+    // Echo the token from the opening HealthPing. Never reuse it after reconnecting.
+    string heartbeatToken = 1;
+}
+
+message WorkerHeartbeatResponse {
+    // False if this server has no matching live stream for the worker.
+    bool accepted = 1;
 }
 
 message StreamInstanceHistoryRequest {
