@@ -107,11 +107,14 @@ service BackendService {
     // Note that a maximum of 500 orchestrations can be terminated at a time using this method.
     rpc SkipGracefulOrchestrationTerminations(SkipGracefulOrchestrationTerminationsRequest) returns (SkipGracefulOrchestrationTerminationsResponse);
 
-    // Opens a migration attempt for this task hub. On success, the caller may submit migration work for migrationId.
-    // If the outcome is unknown, retry the same request with the same ID.
-    // This RPC must be called after any existing previous migration attempt has been closed and cleaned up.
-    // Starting a new attempt with a stale expectedPreviousMigrationId returns FAILED_PRECONDITION
-    // and leaves the current attempt unchanged.
+    // Starts a migration on an empty destination task hub. On success, submit work using migrationId.
+    // Close the previous attempt and clean up its metadata before starting a new one.
+    // A new attempt returns FAILED_PRECONDITION if expectedPreviousMigrationId is stale or the hub
+    // contains any entities or orchestrations, including completed ones. The current attempt stays unchanged.
+    // If the outcome is unknown, retry with the same migrationId. This is safe while the attempt is open, even after imports begin.
+    //
+    // Disconnect all destination workers before starting. Keep them disconnected and call only migration RPCs
+    // on this hub until cutover or successful rollback. The backend does not block calls such as CreateInstance.
     rpc StartMigration(StartMigrationRequest) returns (StartMigrationResponse);
 
     // Closes the specified migration attempt for this task hub. On success, the backend taskhub will accept no further
@@ -140,8 +143,8 @@ service BackendService {
     // or unknown outcome before release. ALREADY_ACCEPTED alone cannot confirm the original outcome.
     // For each entity, buffered messages from the same sender are enqueued in timestamp order,
     // even when a predecessor is missing. There is no ordering guarantee between different senders.
-    // Keep destination workers disconnected until this call succeeds; migration does not pause workers.
-    // After release, workers may connect while scheduled entity messages and non-entity messages are imported.
+    // Wait for this call to succeed before cutover. At cutover, workers may connect and clients may resume
+    // using the hub while scheduled entity messages and non-entity messages are still being imported.
     // Await those remaining imports before calling CloseMigration.
     // Completion means the released messages and cleared buffers have been persisted in every affected partition.
     // A failed call may have released some buffers. Retrying the same migration does not enqueue a second copy.
@@ -162,7 +165,8 @@ service BackendService {
     rpc PurgeMigrationInformation(PurgeMigrationInformationRequest) returns (PurgeMigrationInformationResponse);
 
     // Deletes this migration's imported instances and their queued work, then deletes its bookkeeping.
-    // Await a successful CloseMigration call first. Keep destination workers disconnected until rollback finishes.
+    // Await a successful CloseMigration call first. Keep destination workers disconnected and call only
+    // migration RPCs on this hub until rollback returns isComplete=true, including across retries.
     // Keeps unrelated instances and the closed migration control row.
     // Requires the current closed attempt, even when there is nothing left to delete.
     // A failed call may have committed deletions. Repeat the same request after isComplete=false
