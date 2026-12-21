@@ -1026,20 +1026,32 @@ message CompleteTaskResponse {
     // No payload
 }
 
+// Only the opening ping on a GetWorkItems stream with WORKER_CAPABILITY_HEARTBEAT
+// sets these fields. Keep both values when later pings are empty.
+// Pings in CompleteTaskWithExtendedSessionResponse do not start heartbeats.
 message HealthPing {
-    // Only the first ping on a stream that requested heartbeats sets these fields.
-    // Keep the token for this stream. Later empty pings do not change it.
+    // The service issues a fresh opaque token for each GetWorkItems stream,
+    // even when the same worker reconnects.
     string heartbeatToken = 1;
+
+    // Call SendWorkerHeartbeat at this interval until GetWorkItems closes,
+    // even while processing work or draining.
     google.protobuf.Duration heartbeatInterval = 2;
 }
 
+// Send the same "taskhub" and "workerid" gRPC metadata as GetWorkItems.
+// Match the worker ID exactly. If GetWorkItems omitted "workerid", omit it here too.
 message WorkerHeartbeatRequest {
     // Echo the token from the opening HealthPing. Never reuse it after reconnecting.
     string heartbeatToken = 1;
 }
 
 message WorkerHeartbeatResponse {
-    // False if this server has no matching live stream for the worker.
+    // True if this server recorded the heartbeat. False means it found no live
+    // stream matching the task hub, worker ID and token. Another server may own it.
+    // If the RPC fails, the worker cannot tell whether the heartbeat was recorded.
+    // After a false response or an RPC failure, keep sending at heartbeatInterval
+    // while GetWorkItems stays open. Neither result alone should trigger a reconnect.
     bool accepted = 1;
 }
 
