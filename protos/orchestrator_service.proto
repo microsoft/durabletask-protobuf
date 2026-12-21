@@ -986,7 +986,9 @@ enum WorkerCapability {
     // This avoids message size limits and reduces network overhead.
     WORKER_CAPABILITY_LARGE_PAYLOADS = 3;
 
-    // The first message on this stream is a HealthPing with a token and interval.
+    // If the first GetWorkItems message is not a HealthPing with a nonempty token
+    // and a positive interval, process it normally and continue without heartbeats.
+    // Otherwise, use the token and interval from that opening ping.
     // Send heartbeats at this interval until the stream closes, even while busy or draining.
     WORKER_CAPABILITY_HEARTBEAT = 4;
 }
