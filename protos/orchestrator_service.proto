@@ -885,6 +885,10 @@ service TaskHubSidecarService {
     rpc PurgeInstances(PurgeInstancesRequest) returns (PurgeInstancesResponse);
 
     rpc GetWorkItems(GetWorkItemsRequest) returns (stream WorkItem);
+
+    // Send a heartbeat for one GetWorkItems stream using its token.
+    rpc SendWorkerHeartbeat(WorkerHeartbeatRequest) returns (WorkerHeartbeatResponse);
+
     rpc CompleteActivityTask(ActivityResponse) returns (CompleteTaskResponse);
     rpc CompleteOrchestratorTask(OrchestratorResponse) returns (CompleteTaskResponse);
     rpc CompleteEntityTask(EntityBatchResult) returns (CompleteTaskResponse);
@@ -981,6 +985,12 @@ enum WorkerCapability {
     // Work items may contain URI references instead of inline data, and the worker must fetch them.
     // This avoids message size limits and reduces network overhead.
     WORKER_CAPABILITY_LARGE_PAYLOADS = 3;
+
+    // If the first GetWorkItems message is not a HealthPing with a nonempty token
+    // and a positive interval, process it normally and continue without heartbeats.
+    // Otherwise, use the token and interval from that opening ping.
+    // Send heartbeats at this interval until the stream closes, even while busy or draining.
+    WORKER_CAPABILITY_HEARTBEAT = 4;
 }
 
 message WorkItemFilters {
@@ -1018,8 +1028,33 @@ message CompleteTaskResponse {
     // No payload
 }
 
+// Only the opening ping on a GetWorkItems stream with WORKER_CAPABILITY_HEARTBEAT
+// sets these fields. Keep both values when later pings are empty.
+// Pings in CompleteTaskWithExtendedSessionResponse do not start heartbeats.
 message HealthPing {
-    // No payload
+    // The service issues a fresh opaque token for each GetWorkItems stream,
+    // even when the same worker reconnects.
+    string heartbeatToken = 1;
+
+    // Call SendWorkerHeartbeat at this interval until GetWorkItems closes,
+    // even while processing work or draining.
+    google.protobuf.Duration heartbeatInterval = 2;
+}
+
+// Send the same "taskhub" and "workerid" gRPC metadata as GetWorkItems.
+// Match the worker ID exactly. If GetWorkItems omitted "workerid", omit it here too.
+message WorkerHeartbeatRequest {
+    // Echo the token from the opening HealthPing. Never reuse it after reconnecting.
+    string heartbeatToken = 1;
+}
+
+message WorkerHeartbeatResponse {
+    // True if this server recorded the heartbeat. False means it found no live
+    // stream matching the task hub, worker ID and token. Another server may own it.
+    // If the RPC fails, the worker cannot tell whether the heartbeat was recorded.
+    // After a false response or an RPC failure, keep sending at heartbeatInterval
+    // while GetWorkItems stays open. Neither result alone should trigger a reconnect.
+    bool accepted = 1;
 }
 
 message StreamInstanceHistoryRequest {

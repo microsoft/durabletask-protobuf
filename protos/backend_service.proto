@@ -57,6 +57,9 @@ service BackendService {
     // Starts a server stream for receiving work items
     rpc GetWorkItems (GetWorkItemsRequest) returns (stream WorkItem);
 
+    // Send a heartbeat for one GetWorkItems stream using its token.
+    rpc SendWorkerHeartbeat (WorkerHeartbeatRequest) returns (WorkerHeartbeatResponse);
+
     // Gets orchestration runtime state (history, etc.) for a given orchestration instance.
     rpc GetOrchestrationRuntimeState (GetOrchestrationRuntimeStateRequest) returns (GetOrchestrationRuntimeStateResponse);
 
