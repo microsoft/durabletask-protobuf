@@ -997,6 +997,16 @@ message WorkItemFilters {
     repeated OrchestrationFilter orchestrations = 1;
     repeated ActivityFilter activities = 2;
     repeated EntityFilter entities = 3;
+    // Optional. Maximum time a work item may wait in a queue, without being handed to a
+    // worker, while work item filtering is active. Applies to new orchestrations, activities
+    // and entity operations. When it elapses, the backend expires the work item: a pending
+    // orchestration fails, an activity fails back to its parent orchestration, an entity call
+    // fails back to its caller, and an entity signal is dropped. Each work item's deadline is
+    // fixed when it is queued and is not changed by later policy changes. If workers advertise
+    // different positive values, the backend uses the shortest. Work that a backend routes
+    // independently of work item filters is not affected. Unset or zero means work waits
+    // indefinitely (the default).
+    google.protobuf.Duration pendingTimeout = 4;
 }
 
 message OrchestrationFilter {
